@@ -50,7 +50,7 @@ interface State {
 }
 let state: State = { workouts: [], lifters: [], logs: [], acks: [], notes: 0, othersNotes: 0, waiting: 0, unsent: new Set() }
 let error = ''
-let offlineReady = false
+let offline = 'saving itself for no signal…'
 let openId = localStorage.getItem('open') ?? ''
 
 /** When this phone pressed ✓, to time the answer. */
@@ -87,7 +87,7 @@ function draw(): void {
       error ? h('p', { className: 'error', textContent: error }) : undefined,
       !signedIn() ? signIn() : workout ? workoutScreen(workout) : home(),
       signedIn() ? extras() : undefined,
-      h('p', { className: 'muted', textContent: `Version ${__BUILD__}${offlineReady ? ' · opens without signal' : ''}` }),
+      h('p', { className: 'muted', textContent: `Version ${__BUILD__} · ${offline}` }),
     ].filter((x) => x !== undefined),
   )
 }
@@ -106,10 +106,11 @@ function signIn(): HTMLElement {
 
 /** Accepted, and opened as soon as it arrives. */
 let joining = ''
-let invites: Array<{ id: string; realmId: string; accepted?: Date; rejected?: Date; invitedBy?: { name: string }; accept(): Promise<void> }> = []
+let invites: Array<{ id: string; realmId: string; invite?: boolean; accepted?: Date; rejected?: Date; invitedBy?: { name: string }; accept(): Promise<void> }> = []
 
 function home(): HTMLElement {
-  const open = invites.filter((i) => !i.accepted && !i.rejected)
+  // The starter's own row in the workout comes back here too, but it isn't an invitation.
+  const open = invites.filter((i) => i.invite && !i.accepted && !i.rejected)
   return h('section', {},
     ...open.map((i) =>
       h('div', { className: 'card' },
@@ -274,13 +275,19 @@ async function main(): Promise<void> {
   db.cloud.webSocketStatus.subscribe(draw)
   for (const e of ['online', 'offline']) window.addEventListener(e, draw)
   if (openId) void navigator.wakeLock?.request('screen').catch(() => {})
-  if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-    await navigator.serviceWorker.register('./sw.js')
-    const files = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin + import.meta.env.BASE_URL))
-    const cache = await caches.open('wigwam-trial')
-    await cache.addAll([import.meta.env.BASE_URL, ...new Set(files.filter((f) => !f.endsWith('/sw.js')))])
-    offlineReady = true
+  if (import.meta.env.PROD) {
+    offline = await saveForOffline().then(
+      () => 'opens without signal',
+      (e: Error) => `won't open without signal (${e.message})`,
+    )
     draw()
   }
+}
+
+async function saveForOffline(): Promise<void> {
+  await navigator.serviceWorker.register('./sw.js')
+  const files = performance.getEntriesByType('resource').map((r) => r.name).filter((u) => u.startsWith(location.origin + import.meta.env.BASE_URL))
+  const cache = await caches.open('wigwam-trial')
+  await cache.addAll([import.meta.env.BASE_URL, ...new Set(files.filter((f) => !f.endsWith('/sw.js')))])
 }
 void main()

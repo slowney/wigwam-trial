@@ -9,7 +9,7 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     (async () => {
       const cache = await caches.open(CACHE)
-      const kept = await cache.match(page ? new URL('./', self.registration.scope).href : e.request, { ignoreSearch: page })
+      const kept = await cache.match(page ? new URL('./', self.registration.scope).href : e.request, { ignoreSearch: page, ignoreVary: true })
       if (!page && kept) return kept
       try {
         const res = await fetch(e.request)
