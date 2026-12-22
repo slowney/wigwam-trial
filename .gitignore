@@ -1,0 +1,6 @@
+node_modules/
+dist/
+*.key
+dexie-cloud.json
+.env*
+*.zip
